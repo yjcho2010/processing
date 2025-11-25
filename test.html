@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Realtime Cooking Mama</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body { font-family: 'Noto Sans KR', sans-serif; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        @keyframes popIn { 0% { opacity: 0; transform: translateY(10px); } 100% { opacity: 1; transform: translateY(0); } }
+        .msg-bubble { animation: popIn 0.3s ease-out forwards; }
+        .tab-active { border-bottom-color: #f97316; color: #ea580c; }
+        .tab-inactive { border-bottom-color: transparent; color: #9ca3af; }
+    </style>
+</head>
+<body class="bg-gray-100 h-screen flex flex-col md:flex-row overflow-hidden">
+
+    <!-- 1. Left: Video Section -->
+    <div class="relative w-full h-[40%] md:h-full md:w-[60%] bg-black shadow-lg shrink-0 flex items-center justify-center overflow-hidden">
+        <video id="localVideo" class="w-full h-full object-contain" autoplay playsinline muted></video>
+        <video id="remoteVideo" autoplay playsinline class="hidden"></video>
+
+        <!-- Connection Status -->
+        <div class="absolute top-4 left-4 bg-black/60 backdrop-blur-sm text-white px-3 py-1.5 rounded-full text-xs font-medium flex items-center border border-white/10 z-10">
+            <span id="status_indicator" class="w-2 h-2 bg-red-500 rounded-full mr-2 shadow-[0_0_8px_rgba(239,68,68,0.6)] transition-colors duration-300"></span>
+            <span id="status_text">Disconnected</span>
+        </div>
+
+        <!-- Detection Overlay -->
+        <div class="absolute bottom-4 left-4 right-4 flex flex-col gap-2 pointer-events-none">
+            <div id="detection_badge" class="bg-black/50 backdrop-blur-md text-white px-4 py-2 rounded-xl border border-white/10 text-sm shadow-lg transform transition-all duration-300 opacity-0 translate-y-4 w-fit mx-auto md:mx-0">
+                <div class="text-xs text-gray-400 mb-1 uppercase tracking-wider font-bold">Detected</div>
+                <div id="detection_text" class="font-medium">Scanning...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Right: Info Panel -->
+    <div class="flex-1 bg-white rounded-t-3xl md:rounded-none md:border-l border-gray-200 -mt-6 md:mt-0 z-20 flex flex-col shadow-[0_-4px_20px_rgba(0,0,0,0.1)] md:shadow-none overflow-hidden">
+
+        <!-- Tab Menu -->
+        <div class="flex border-b border-gray-100 px-6 pt-4 pb-0 shrink-0 bg-white">
+            <button id="tab_chat" class="flex-1 pb-3 border-b-2 tab-active font-bold text-sm transition-colors" onclick="switchTab('chat')">Cooking Chat</button>
+            <button id="tab_ingredients" class="flex-1 pb-3 border-b-2 tab-inactive font-medium text-sm transition-colors" onclick="switchTab('ingredients')">Ingredients</button>
+        </div>
+
+        <!-- A. Chat Tab -->
+        <div id="view_chat" class="flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar scroll-smooth relative bg-gray-50/50">
+            <!-- Recipe Card -->
+            <div id="recipe_card" class="hidden bg-white p-5 rounded-2xl border border-orange-100 shadow-sm mb-4">
+                <div class="flex justify-between items-start mb-2">
+                    <span class="text-xs font-bold text-orange-600 uppercase tracking-wider bg-orange-50 px-2 py-1 rounded">Recipe Step</span>
+                    <span id="recipe_step_num" class="text-orange-500 font-bold text-xl">01</span>
+                </div>
+                <h3 id="recipe_step_desc" class="text-gray-800 font-medium leading-relaxed mb-4">Press Start button to begin.</h3>
+                <div class="flex gap-2">
+                    <button id="recipe_prev" class="flex-1 bg-gray-50 border border-gray-200 text-gray-600 py-2 rounded-lg text-sm font-bold hover:bg-gray-100">Prev</button>
+                    <button id="recipe_next" class="flex-1 bg-orange-500 text-white py-2 rounded-lg text-sm font-bold shadow hover:bg-orange-600">Next</button>
+                </div>
+                <button id="btn_complete" class="w-full mt-2 bg-green-500 text-white py-2 rounded-lg text-sm font-bold shadow hover:bg-green-600 hidden flex items-center justify-center gap-2">
+                    <i class="fas fa-check"></i> Complete Recipe!
+                </button>
+            </div>
+
+            <!-- Messages -->
+            <div id="chat_container" class="space-y-3 pb-24">
+                <div class="flex justify-start msg-bubble">
+                    <div class="bg-white text-gray-800 px-4 py-3 rounded-2xl rounded-tl-none max-w-[85%] text-sm shadow-sm border border-gray-200">
+                        👋 Hello! Show me the ingredients, and I'll recommend a recipe.
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- B. Ingredients Tab -->
+        <div id="view_ingredients" class="hidden flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar pb-24 bg-gray-50/50">
+            <div class="bg-blue-50 p-4 rounded-xl border border-blue-100 mb-4">
+                <h3 class="text-blue-800 font-bold text-sm mb-1">📦 Fridge Inventory</h3>
+                <p class="text-xs text-blue-600">Detected ingredients will appear here.</p>
+            </div>
+            <div id="ingredients_grid" class="grid grid-cols-2 gap-3"></div>
+            <button id="btn_recommend" class="w-full mt-6 bg-white border border-orange-200 text-orange-600 py-4 rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-orange-50 transition shadow-sm">
+                <i class="fas fa-magic"></i> Recommend Recipe
+            </button>
+        </div>
+
+        <!-- C. Bottom Controls -->
+        <div class="p-4 bg-white border-t border-gray-100 shrink-0 z-30">
+            <button id="start" class="w-full bg-gradient-to-r from-orange-500 to-red-500 text-white py-3 rounded-xl font-bold text-lg shadow-lg active:scale-[0.98] transition-transform flex items-center justify-center gap-2">
+                <i class="fas fa-microphone"></i> Start Cooking
+            </button>
+
+            <div id="input_area" class="hidden flex gap-2 items-center">
+                <div class="flex-1 bg-gray-100 rounded-full px-4 py-2 flex items-center border focus-within:border-orange-400 focus-within:bg-white transition-colors">
+                    <input type="text" id="textInput" placeholder="Type a message..." class="bg-transparent w-full outline-none text-sm text-gray-800">
+                </div>
+                <button id="sendMessage" class="bg-orange-500 text-white w-10 h-10 rounded-full flex items-center justify-center shadow-md active:scale-90">
+                    <i class="fas fa-paper-plane text-xs"></i>
+                </button>
+                <button id="closeConnection" class="bg-gray-200 text-gray-600 w-10 h-10 rounded-full flex items-center justify-center active:scale-90">
+                    <i class="fas fa-power-off text-xs"></i>
+                </button>
+            </div>
+
+            <!-- Debug Toggle -->
+            <div class="mt-2 pt-2 border-t border-dashed border-gray-200">
+                <details class="text-xs text-gray-400 cursor-pointer select-none">
+                    <summary class="hover:text-gray-600">Debug Tools</summary>
+                    <div class="flex gap-2 mt-2">
+                        <button id="select_crab" class="flex-1 bg-gray-100 hover:bg-gray-200 py-1 rounded border">🦀 Crab</button>
+                        <button id="select_wrong" class="flex-1 bg-red-50 hover:bg-red-100 text-red-600 py-1 rounded border border-red-100">❌ Error</button>
+                    </div>
+                </details>
+            </div>
+        </div>
+    </div>
+
+    <!-- Script Logic -->
+    <script>
+        // --- UI Logic ---
+        function switchTab(tabName) {
+            const viewChat = document.getElementById('view_chat');
+            const viewIng = document.getElementById('view_ingredients');
+            const tabChat = document.getElementById('tab_chat');
+            const tabIng = document.getElementById('tab_ingredients');
+
+            if (tabName === 'chat') {
+                viewChat.classList.remove('hidden');
+                viewIng.classList.add('hidden');
+                tabChat.className = "flex-1 pb-3 border-b-2 tab-active font-bold text-sm transition-colors";
+                tabIng.className = "flex-1 pb-3 border-b-2 tab-inactive font-medium text-sm transition-colors";
+            } else {
+                viewChat.classList.add('hidden');
+                viewIng.classList.remove('hidden');
+                tabChat.className = "flex-1 pb-3 border-b-2 tab-inactive font-medium text-sm transition-colors";
+                tabIng.className = "flex-1 pb-3 border-b-2 tab-active font-bold text-sm transition-colors";
+            }
+        }
+
+        function updateIngredientsGrid(items) {
+            const grid = document.getElementById('ingredients_grid');
+            grid.innerHTML = "";
+            if (!items || items.length === 0) {
+                grid.innerHTML = `<div class="col-span-2 text-center text-gray-400 text-sm py-8">No ingredients found.</div>`;
+                return;
+            }
+            items.forEach(item => {
+                const card = document.createElement('div');
+                card.className = "bg-white p-3 rounded-xl border border-gray-200 shadow-sm flex items-center justify-between";
+                card.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center text-green-600">
+                            <i class="fas fa-carrot"></i>
+                        </div>
+                        <div>
+                            <div class="font-bold text-gray-800 text-sm">${item.name || item.class}</div>
+                            <div class="text-xs text-gray-400">Qty: ${item.quantity || 1}</div>
+                        </div>
+                    </div>
+                    <button onclick="removeIngredient('${item.id}')" class="text-gray-300 hover:text-red-500 p-2 transition-colors">
+                        <i class="fas fa-times"></i>
+                    </button>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        function removeIngredient(id) {
+            if(signalingSocket && signalingSocket.readyState === WebSocket.OPEN) {
+                signalingSocket.send(JSON.stringify({ type: "fridge", data: `remove_${id}` }));
+            }
+        }
+
+        function addMessage(text, isUser = false) {
+            const wrapper = document.createElement('div');
+            wrapper.className = `flex ${isUser ? 'justify-end' : 'justify-start'} msg-bubble`;
+            const bubble = document.createElement('div');
+            bubble.className = isUser
+                ? 'bg-orange-500 text-white px-4 py-3 rounded-2xl rounded-tr-none max-w-[85%] text-sm shadow-md'
+                : 'bg-white text-gray-800 px-4 py-3 rounded-2xl rounded-tl-none max-w-[85%] text-sm shadow-sm border border-gray-200';
+            bubble.innerText = text;
+            wrapper.appendChild(bubble);
+
+            const container = document.getElementById('chat_container');
+            container.appendChild(wrapper);
+            document.getElementById('view_chat').scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+        }
+
+        function updateStatus(status, isError = false) {
+            document.getElementById('status_text').innerText = status;
+            const indicator = document.getElementById('status_indicator');
+            const startBtn = document.getElementById('start');
+            const inputArea = document.getElementById('input_area');
+
+            if (isError) {
+                indicator.className = "w-2 h-2 bg-red-500 rounded-full mr-2 shadow-[0_0_8px_rgba(239,68,68,0.6)]";
+            } else if (status.includes("Connected") || status.includes("Ready")) {
+                indicator.className = "w-2 h-2 bg-green-500 rounded-full mr-2 shadow-[0_0_8px_rgba(34,197,94,0.6)]";
+                startBtn.classList.add('hidden');
+                inputArea.classList.remove('hidden');
+                inputArea.classList.add('flex');
+            } else {
+                indicator.className = "w-2 h-2 bg-yellow-500 rounded-full mr-2 animate-pulse";
+            }
+        }
+
+        function updateDetectionUI(data) {
+            if (!data || data.length === 0) return;
+            const badge = document.getElementById('detection_badge');
+            badge.classList.remove('opacity-0', 'translate-y-4');
+            document.getElementById('detection_text').innerText = data.map(d => d.class || d.name).join(", ");
+            setTimeout(() => { badge.classList.add('opacity-0', 'translate-y-4'); }, 3000);
+        }
+
+        function showRecipeCard(step, desc) {
+            document.getElementById('recipe_card').classList.remove('hidden');
+            document.getElementById('recipe_step_num').innerText = step.toString().padStart(2, '0');
+            document.getElementById('recipe_step_desc').innerText = desc;
+            if(desc.toLowerCase().includes("complete") || desc.toLowerCase().includes("enjoy") || desc.toLowerCase().includes("done")) {
+                document.getElementById('btn_complete').classList.remove('hidden');
+            }
+        }
+
+        // --- Main Logic ---
+        let localConnection;
+        let signalingSocket;
+        const localVideo = document.getElementById("localVideo");
+        const remoteVideo = document.getElementById("remoteVideo");
+
+        document.getElementById('start').onclick = async () => {
+            updateStatus("Connecting...");
+            if (localConnection) localConnection.close();
+            if (signalingSocket) signalingSocket.close();
+
+            let wsUrl = window.location.hostname === "localhost" ? "ws://localhost:5050/signal" : "wss://yori.jdn.kr/signal";
+            signalingSocket = new WebSocket(wsUrl);
+
+            signalingSocket.onopen = () => updateStatus("WS Connected");
+
+            signalingSocket.onmessage = async (message) => {
+                try {
+                    const data = JSON.parse(message.data);
+                    if (data.type === "system") {
+                        if (data.event === "api_key") {
+                            const key = prompt("Enter OpenAI API Key:");
+                            if (key) signalingSocket.send(JSON.stringify({ api_key: key }));
+                        } else if (data.event === "yoribo_ready") {
+                            updateStatus("Connected & Ready");
+                            addMessage("Ready! Show me ingredients.", false);
+                        }
+                    }
+                    else if (data.type === "answer") {
+                        await localConnection.setRemoteDescription(new RTCSessionDescription(data));
+                    }
+                    else if (data.candidate) {
+                        await localConnection.addIceCandidate(new RTCIceCandidate(data));
+                    }
+                    else if (data.type === "assistant" && data.event === "message") {
+                        addMessage(data.data, false);
+                    }
+                    else if (data.type === "user") {
+                        if (data.event === "transcript") addMessage(data.data, true);
+                        else if (data.event === "object_detection") updateDetectionUI(data.data);
+                        else if (data.event === "fridge_items") updateIngredientsGrid(data.data);
+                        else if (data.event === "recipe_step") showRecipeCard(data.data.order, data.data.description);
+                    }
+                } catch (e) { console.error(e); }
+            };
+
+            const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: true });
+            localVideo.srcObject = stream;
+            localConnection = new RTCPeerConnection();
+            stream.getTracks().forEach(track => localConnection.addTrack(track, stream));
+            localConnection.ontrack = (e) => { remoteVideo.srcObject = e.streams[0]; remoteVideo.play(); };
+            localConnection.onicecandidate = ({candidate}) => {
+                if (candidate) signalingSocket.send(JSON.stringify({ type: "candidate", candidate: candidate.candidate, sdpMid: candidate.sdpMid, sdpMLineIndex: candidate.sdpMLineIndex }));
+            };
+            const offer = await localConnection.createOffer();
+            await localConnection.setLocalDescription(offer);
+            signalingSocket.send(JSON.stringify({ type: offer.type, sdp: offer.sdp }));
+        };
+
+        // Button Handlers
+        document.getElementById("sendMessage").onclick = () => {
+            const input = document.getElementById("textInput");
+            if (input.value.trim()) {
+                signalingSocket.send(JSON.stringify({ type: "message", data: input.value }));
+                addMessage(input.value, true);
+                input.value = "";
+            }
+        };
+        document.getElementById("textInput").addEventListener("keypress", (e) => {
+            if (e.key === "Enter") document.getElementById("sendMessage").click();
+        });
+        document.getElementById("closeConnection").onclick = () => {
+            if (localConnection) localConnection.close();
+            if (signalingSocket) signalingSocket.close();
+            location.reload();
+        };
+
+        document.getElementById("recipe_next").onclick = () => signalingSocket.send(JSON.stringify({ type: "recipe_cook", data: "go_next_step" }));
+        document.getElementById("recipe_prev").onclick = () => signalingSocket.send(JSON.stringify({ type: "recipe_cook", data: "go_previous_step" }));
+        document.getElementById("btn_complete").onclick = () => {
+            signalingSocket.send(JSON.stringify({ type: "recipe_cook", data: "done" }));
+            addMessage("Recipe Completed!", true);
+        };
+        document.getElementById("btn_recommend").onclick = () => {
+            signalingSocket.send(JSON.stringify({ type: "recommend_recipe" }));
+            switchTab('chat');
+            addMessage("Recommend a recipe with these ingredients.", true);
+        };
+
+        // Debug
+        function selectRecipe(id) { signalingSocket.send(JSON.stringify({ type: "select_recipe", data: id })); }
+        document.getElementById("select_crab").onclick = () => selectRecipe(1);
+        document.getElementById("select_wrong").onclick = () => selectRecipe(2);
+    </script>
+</body>
+</html>
