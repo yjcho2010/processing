@@ -5,173 +5,168 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Realtime Cooking Mama</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
-        body { font-family: 'Noto Sans KR', sans-serif; }
+        body { font-family: 'Inter', sans-serif; }
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
         @keyframes popIn { 0% { opacity: 0; transform: translateY(10px); } 100% { opacity: 1; transform: translateY(0); } }
         .msg-bubble { animation: popIn 0.3s ease-out forwards; }
-        .tab-active { border-bottom-color: #f97316; color: #ea580c; }
-        .tab-inactive { border-bottom-color: transparent; color: #9ca3af; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .animate-fade-in { animation: fadeIn 0.3s ease-out forwards; }
     </style>
 </head>
 <body class="bg-gray-100 h-screen flex flex-col md:flex-row overflow-hidden">
 
-    <!-- 1. Left: Video Section -->
-    <div class="relative w-full h-[40%] md:h-full md:w-[60%] bg-black shadow-lg shrink-0 flex items-center justify-center overflow-hidden">
-        <video id="localVideo" class="w-full h-full object-contain" autoplay playsinline muted></video>
+    <!-- 1. LEFT Panel: Camera with Overlay -->
+    <div class="relative w-full h-[55%] md:h-full md:w-[60%] bg-black shadow-lg shrink-0 flex flex-col overflow-hidden z-10 group">
+
+        <!-- Video Area -->
+        <video id="localVideo" class="w-full h-full object-cover" autoplay playsinline muted></video>
         <video id="remoteVideo" autoplay playsinline class="hidden"></video>
 
-        <!-- Connection Status -->
-        <div class="absolute top-4 left-4 bg-black/60 backdrop-blur-sm text-white px-3 py-1.5 rounded-full text-xs font-medium flex items-center border border-white/10 z-10">
+        <!-- Connection Status Badge (Top Left) -->
+        <div class="absolute top-4 left-4 bg-black/60 backdrop-blur-md text-white px-3 py-1.5 rounded-full text-xs font-medium flex items-center border border-white/10 z-20 transition-opacity group-hover:opacity-100">
             <span id="status_indicator" class="w-2 h-2 bg-red-500 rounded-full mr-2 shadow-[0_0_8px_rgba(239,68,68,0.6)] transition-colors duration-300"></span>
             <span id="status_text">Disconnected</span>
         </div>
 
-        <!-- Detection Overlay -->
-        <div class="absolute bottom-4 left-4 right-4 flex flex-col gap-2 pointer-events-none">
-            <div id="detection_badge" class="bg-black/50 backdrop-blur-md text-white px-4 py-2 rounded-xl border border-white/10 text-sm shadow-lg transform transition-all duration-300 opacity-0 translate-y-4 w-fit mx-auto md:mx-0">
-                <div class="text-xs text-gray-400 mb-1 uppercase tracking-wider font-bold">Detected</div>
+        <!-- Detection Overlay (Top Right Toast) -->
+        <div class="absolute top-4 right-4 flex flex-col gap-2 pointer-events-none items-end z-20">
+            <div id="detection_badge" class="bg-black/60 backdrop-blur-md text-white px-4 py-2 rounded-xl border border-white/10 text-sm shadow-lg transform transition-all duration-300 opacity-0 translate-x-4">
+                <div class="text-[10px] text-gray-400 uppercase tracking-wider font-bold">New Detection</div>
                 <div id="detection_text" class="font-medium">Scanning...</div>
+            </div>
+        </div>
+
+        <!-- [OVERLAY] Ingredients Panel (Bottom Gradient) -->
+        <div class="absolute bottom-0 left-0 w-full p-4 pb-6 bg-gradient-to-t from-black/95 via-black/60 to-transparent z-20 flex flex-col gap-3">
+
+            <!-- Header & Recommend Button -->
+            <div class="flex justify-between items-end px-1">
+                <div class="text-white/90 text-xs font-bold uppercase tracking-wider flex items-center gap-2">
+                    <i class="fas fa-carrot text-orange-400"></i> Ingredients
+                </div>
+                <button id="btn_recommend" class="text-[10px] bg-white/10 hover:bg-white/20 text-white backdrop-blur-md border border-white/10 px-3 py-1.5 rounded-full font-bold transition flex items-center gap-1 shadow-sm">
+                    <i class="fas fa-magic text-orange-300"></i> Recommend Recipe
+                </button>
+            </div>
+
+            <!-- Grid/Multi-line List -->
+            <div id="ingredients_list" class="flex flex-wrap gap-2 overflow-y-auto no-scrollbar items-start w-full max-w-full pointer-events-auto px-1 pb-1 max-h-[120px]">
+                <div id="ing_empty" class="text-xs text-white/50 italic w-full text-left">
+                    No ingredients detected yet.
+                </div>
             </div>
         </div>
     </div>
 
-    <!-- 2. Right: Info Panel -->
-    <div class="flex-1 bg-white rounded-t-3xl md:rounded-none md:border-l border-gray-200 -mt-6 md:mt-0 z-20 flex flex-col shadow-[0_-4px_20px_rgba(0,0,0,0.1)] md:shadow-none overflow-hidden">
+    <!-- 2. RIGHT Panel: Chat Only -->
+    <div class="flex-1 bg-white md:border-l border-gray-200 z-20 flex flex-col shadow-[0_-4px_20px_rgba(0,0,0,0.05)] overflow-hidden">
 
-        <!-- Tab Menu -->
-        <div class="flex border-b border-gray-100 px-6 pt-4 pb-0 shrink-0 bg-white">
-            <button id="tab_chat" class="flex-1 pb-3 border-b-2 tab-active font-bold text-sm transition-colors" onclick="switchTab('chat')">Cooking Chat</button>
-            <button id="tab_ingredients" class="flex-1 pb-3 border-b-2 tab-inactive font-medium text-sm transition-colors" onclick="switchTab('ingredients')">Ingredients</button>
+        <!-- Chat Header -->
+        <div class="px-4 py-3 border-b border-gray-100 bg-white flex justify-between items-center shrink-0">
+            <h2 class="font-bold text-gray-800 text-sm"><i class="fas fa-comments text-orange-500 mr-2"></i>Cooking Assistant</h2>
+            <!-- Debug Toggle -->
+            <details class="text-xs text-gray-400 cursor-pointer select-none relative">
+                <summary class="hover:text-gray-600 list-none"><i class="fas fa-cog"></i></summary>
+                <div class="absolute right-0 top-6 w-32 bg-white border border-gray-200 shadow-xl rounded-lg p-2 z-50 flex flex-col gap-1">
+                    <button id="select_crab" class="text-left px-2 py-1 hover:bg-gray-50 rounded text-xs">🦀 Crab Mode</button>
+                    <button id="select_wrong" class="text-left px-2 py-1 hover:bg-red-50 text-red-500 rounded text-xs">❌ Error Mode</button>
+                </div>
+            </details>
         </div>
 
-        <!-- A. Chat Tab -->
-        <div id="view_chat" class="flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar scroll-smooth relative bg-gray-50/50">
-            <!-- Recipe Card -->
-            <div id="recipe_card" class="hidden bg-white p-5 rounded-2xl border border-orange-100 shadow-sm mb-4">
-                <div class="flex justify-between items-start mb-2">
-                    <span class="text-xs font-bold text-orange-600 uppercase tracking-wider bg-orange-50 px-2 py-1 rounded">Recipe Step</span>
-                    <span id="recipe_step_num" class="text-orange-500 font-bold text-xl">01</span>
+        <!-- Chat Area -->
+        <div class="flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar scroll-smooth relative bg-gray-50/50">
+
+            <!-- Recipe Step Card -->
+            <div id="recipe_card" class="hidden bg-white p-4 rounded-2xl border border-orange-100 shadow-sm mb-4 ring-1 ring-orange-50">
+                <div class="flex justify-between items-start mb-3">
+                    <span class="text-[10px] font-bold text-orange-600 uppercase tracking-wider bg-orange-50 px-2 py-1 rounded-md">Current Step</span>
+                    <span id="recipe_step_num" class="text-orange-500 font-bold text-xl leading-none">01</span>
                 </div>
-                <h3 id="recipe_step_desc" class="text-gray-800 font-medium leading-relaxed mb-4">Press Start button to begin.</h3>
+                <h3 id="recipe_step_desc" class="text-gray-800 text-sm font-medium leading-relaxed mb-4">Initializing recipe...</h3>
+
                 <div class="flex gap-2">
-                    <button id="recipe_prev" class="flex-1 bg-gray-50 border border-gray-200 text-gray-600 py-2 rounded-lg text-sm font-bold hover:bg-gray-100">Prev</button>
-                    <button id="recipe_next" class="flex-1 bg-orange-500 text-white py-2 rounded-lg text-sm font-bold shadow hover:bg-orange-600">Next</button>
+                    <button id="recipe_prev" class="flex-1 bg-gray-50 border border-gray-200 text-gray-600 py-2 rounded-xl text-xs font-bold hover:bg-gray-100 transition">Prev</button>
+                    <button id="recipe_next" class="flex-1 bg-orange-500 text-white py-2 rounded-xl text-xs font-bold shadow hover:bg-orange-600 transition">Next Step</button>
                 </div>
-                <button id="btn_complete" class="w-full mt-2 bg-green-500 text-white py-2 rounded-lg text-sm font-bold shadow hover:bg-green-600 hidden flex items-center justify-center gap-2">
-                    <i class="fas fa-check"></i> Complete Recipe!
+                <button id="btn_complete" class="w-full mt-2 bg-green-500 text-white py-2 rounded-xl text-xs font-bold shadow hover:bg-green-600 hidden flex items-center justify-center gap-2 transition">
+                    <i class="fas fa-check"></i> Mark as Complete
                 </button>
             </div>
 
             <!-- Messages -->
-            <div id="chat_container" class="space-y-3 pb-24">
+            <div id="chat_container" class="space-y-3 pb-4">
                 <div class="flex justify-start msg-bubble">
-                    <div class="bg-white text-gray-800 px-4 py-3 rounded-2xl rounded-tl-none max-w-[85%] text-sm shadow-sm border border-gray-200">
-                        👋 Hello! Show me the ingredients, and I'll recommend a recipe.
+                    <div class="bg-white text-gray-800 px-4 py-3 rounded-2xl rounded-tl-none max-w-[90%] text-sm shadow-sm border border-gray-200">
+                        👋 Hello! I'm watching. Show me what you have to cook!
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- B. Ingredients Tab -->
-        <div id="view_ingredients" class="hidden flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar pb-24 bg-gray-50/50">
-            <div class="bg-blue-50 p-4 rounded-xl border border-blue-100 mb-4">
-                <h3 class="text-blue-800 font-bold text-sm mb-1">📦 Fridge Inventory</h3>
-                <p class="text-xs text-blue-600">Detected ingredients will appear here.</p>
-            </div>
-            <div id="ingredients_grid" class="grid grid-cols-2 gap-3"></div>
-            <button id="btn_recommend" class="w-full mt-6 bg-white border border-orange-200 text-orange-600 py-4 rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-orange-50 transition shadow-sm">
-                <i class="fas fa-magic"></i> Recommend Recipe
-            </button>
-        </div>
-
-        <!-- C. Bottom Controls -->
-        <div class="p-4 bg-white border-t border-gray-100 shrink-0 z-30">
-            <button id="start" class="w-full bg-gradient-to-r from-orange-500 to-red-500 text-white py-3 rounded-xl font-bold text-lg shadow-lg active:scale-[0.98] transition-transform flex items-center justify-center gap-2">
+        <!-- Bottom Input Bar -->
+        <div class="p-3 bg-white border-t border-gray-100 shrink-0 z-30 safe-area-pb">
+            <button id="start" class="w-full bg-gradient-to-r from-orange-500 to-red-500 text-white py-3.5 rounded-2xl font-bold text-base shadow-lg shadow-orange-100 active:scale-[0.98] transition-transform flex items-center justify-center gap-2">
                 <i class="fas fa-microphone"></i> Start Cooking
             </button>
 
             <div id="input_area" class="hidden flex gap-2 items-center">
-                <div class="flex-1 bg-gray-100 rounded-full px-4 py-2 flex items-center border focus-within:border-orange-400 focus-within:bg-white transition-colors">
-                    <input type="text" id="textInput" placeholder="Type a message..." class="bg-transparent w-full outline-none text-sm text-gray-800">
+                <div class="flex-1 bg-gray-100 rounded-full px-4 py-2.5 flex items-center border border-transparent focus-within:border-orange-300 focus-within:bg-white transition-all">
+                    <input type="text" id="textInput" placeholder="Type a message..." class="bg-transparent w-full outline-none text-sm text-gray-800 placeholder-gray-400">
                 </div>
-                <button id="sendMessage" class="bg-orange-500 text-white w-10 h-10 rounded-full flex items-center justify-center shadow-md active:scale-90">
-                    <i class="fas fa-paper-plane text-xs"></i>
+                <button id="sendMessage" class="bg-orange-500 text-white w-11 h-11 rounded-full flex items-center justify-center shadow-md active:scale-90 transition hover:bg-orange-600">
+                    <i class="fas fa-paper-plane text-sm"></i>
                 </button>
-                <button id="closeConnection" class="bg-gray-200 text-gray-600 w-10 h-10 rounded-full flex items-center justify-center active:scale-90">
-                    <i class="fas fa-power-off text-xs"></i>
+                <button id="closeConnection" class="bg-gray-100 text-gray-500 w-11 h-11 rounded-full flex items-center justify-center active:scale-90 transition hover:bg-gray-200">
+                    <i class="fas fa-power-off text-sm"></i>
                 </button>
-            </div>
-
-            <!-- Debug Toggle -->
-            <div class="mt-2 pt-2 border-t border-dashed border-gray-200">
-                <details class="text-xs text-gray-400 cursor-pointer select-none">
-                    <summary class="hover:text-gray-600">Debug Tools</summary>
-                    <div class="flex gap-2 mt-2">
-                        <button id="select_crab" class="flex-1 bg-gray-100 hover:bg-gray-200 py-1 rounded border">🦀 Crab</button>
-                        <button id="select_wrong" class="flex-1 bg-red-50 hover:bg-red-100 text-red-600 py-1 rounded border border-red-100">❌ Error</button>
-                    </div>
-                </details>
             </div>
         </div>
     </div>
 
-    <!-- Script Logic -->
+    <!-- Logic -->
     <script>
         // --- UI Logic ---
-        function switchTab(tabName) {
-            const viewChat = document.getElementById('view_chat');
-            const viewIng = document.getElementById('view_ingredients');
-            const tabChat = document.getElementById('tab_chat');
-            const tabIng = document.getElementById('tab_ingredients');
-
-            if (tabName === 'chat') {
-                viewChat.classList.remove('hidden');
-                viewIng.classList.add('hidden');
-                tabChat.className = "flex-1 pb-3 border-b-2 tab-active font-bold text-sm transition-colors";
-                tabIng.className = "flex-1 pb-3 border-b-2 tab-inactive font-medium text-sm transition-colors";
-            } else {
-                viewChat.classList.add('hidden');
-                viewIng.classList.remove('hidden');
-                tabChat.className = "flex-1 pb-3 border-b-2 tab-inactive font-medium text-sm transition-colors";
-                tabIng.className = "flex-1 pb-3 border-b-2 tab-active font-bold text-sm transition-colors";
-            }
-        }
 
         function updateIngredientsGrid(items) {
-            const grid = document.getElementById('ingredients_grid');
-            grid.innerHTML = "";
+            const list = document.getElementById('ingredients_list');
+            const emptyMsg = document.getElementById('ing_empty');
+            list.innerHTML = "";
+
             if (!items || items.length === 0) {
-                grid.innerHTML = `<div class="col-span-2 text-center text-gray-400 text-sm py-8">No ingredients found.</div>`;
+                list.appendChild(emptyMsg);
+                emptyMsg.style.display = 'block';
                 return;
             }
+
             items.forEach(item => {
                 const card = document.createElement('div');
-                card.className = "bg-white p-3 rounded-xl border border-gray-200 shadow-sm flex items-center justify-between";
+                // Overlay Style: Glassmorphism Dark Chip
+                card.className = "shrink-0 bg-white/10 hover:bg-white/20 transition backdrop-blur-md text-white pl-3.5 pr-1.5 py-1.5 rounded-lg border border-white/10 flex items-center gap-2.5 select-none animate-fade-in group";
                 card.innerHTML = `
-                    <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center text-green-600">
-                            <i class="fas fa-carrot"></i>
-                        </div>
-                        <div>
-                            <div class="font-bold text-gray-800 text-sm">${item.name || item.class}</div>
-                            <div class="text-xs text-gray-400">Qty: ${item.quantity || 1}</div>
-                        </div>
+                    <div class="min-w-0 flex flex-col justify-center">
+                        <div class="font-bold text-xs leading-tight text-white drop-shadow-md">${item.name || item.class}</div>
+                        <div class="text-[10px] text-white/60 leading-none mt-0.5">Qty: ${item.quantity || 1}</div>
                     </div>
-                    <button onclick="removeIngredient('${item.id}')" class="text-gray-300 hover:text-red-500 p-2 transition-colors">
-                        <i class="fas fa-times"></i>
+                    <button onclick="removeIngredient('${item.id}')" class="text-white/50 hover:text-red-300 w-6 h-6 flex items-center justify-center ml-1 rounded-full hover:bg-white/10 transition">
+                        <i class="fas fa-times text-[10px]"></i>
                     </button>
                 `;
-                grid.appendChild(card);
+                list.appendChild(card);
             });
         }
 
         function removeIngredient(id) {
             if(signalingSocket && signalingSocket.readyState === WebSocket.OPEN) {
                 signalingSocket.send(JSON.stringify({ type: "fridge", data: `remove_${id}` }));
+            } else {
+                // UI Test Mode
+                const btn = document.querySelector(`button[onclick="removeIngredient('${id}')"]`);
+                if(btn) btn.closest('div.animate-fade-in').remove();
             }
         }
 
@@ -180,14 +175,14 @@
             wrapper.className = `flex ${isUser ? 'justify-end' : 'justify-start'} msg-bubble`;
             const bubble = document.createElement('div');
             bubble.className = isUser
-                ? 'bg-orange-500 text-white px-4 py-3 rounded-2xl rounded-tr-none max-w-[85%] text-sm shadow-md'
-                : 'bg-white text-gray-800 px-4 py-3 rounded-2xl rounded-tl-none max-w-[85%] text-sm shadow-sm border border-gray-200';
+                ? 'bg-orange-500 text-white px-3.5 py-2.5 rounded-2xl rounded-tr-none max-w-[85%] text-sm shadow-md font-medium'
+                : 'bg-white text-gray-800 px-3.5 py-2.5 rounded-2xl rounded-tl-none max-w-[85%] text-sm shadow-sm border border-gray-200 font-medium';
             bubble.innerText = text;
             wrapper.appendChild(bubble);
 
             const container = document.getElementById('chat_container');
             container.appendChild(wrapper);
-            document.getElementById('view_chat').scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+            document.querySelector('#chat_container').parentElement.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
         }
 
         function updateStatus(status, isError = false) {
@@ -211,21 +206,21 @@
         function updateDetectionUI(data) {
             if (!data || data.length === 0) return;
             const badge = document.getElementById('detection_badge');
-            badge.classList.remove('opacity-0', 'translate-y-4');
+            badge.classList.remove('opacity-0', 'translate-x-4');
             document.getElementById('detection_text').innerText = data.map(d => d.class || d.name).join(", ");
-            setTimeout(() => { badge.classList.add('opacity-0', 'translate-y-4'); }, 3000);
+            setTimeout(() => { badge.classList.add('opacity-0', 'translate-x-4'); }, 3000);
         }
 
         function showRecipeCard(step, desc) {
             document.getElementById('recipe_card').classList.remove('hidden');
             document.getElementById('recipe_step_num').innerText = step.toString().padStart(2, '0');
             document.getElementById('recipe_step_desc').innerText = desc;
-            if(desc.toLowerCase().includes("complete") || desc.toLowerCase().includes("enjoy") || desc.toLowerCase().includes("done")) {
+            if(desc.toLowerCase().includes("complete") || desc.toLowerCase().includes("enjoy")) {
                 document.getElementById('btn_complete').classList.remove('hidden');
             }
         }
 
-        // --- Main Logic ---
+        // --- Connection Logic ---
         let localConnection;
         let signalingSocket;
         const localVideo = document.getElementById("localVideo");
@@ -284,7 +279,7 @@
             signalingSocket.send(JSON.stringify({ type: offer.type, sdp: offer.sdp }));
         };
 
-        // Button Handlers
+        // Button Events
         document.getElementById("sendMessage").onclick = () => {
             const input = document.getElementById("textInput");
             if (input.value.trim()) {
@@ -301,7 +296,6 @@
             if (signalingSocket) signalingSocket.close();
             location.reload();
         };
-
         document.getElementById("recipe_next").onclick = () => signalingSocket.send(JSON.stringify({ type: "recipe_cook", data: "go_next_step" }));
         document.getElementById("recipe_prev").onclick = () => signalingSocket.send(JSON.stringify({ type: "recipe_cook", data: "go_previous_step" }));
         document.getElementById("btn_complete").onclick = () => {
@@ -310,8 +304,7 @@
         };
         document.getElementById("btn_recommend").onclick = () => {
             signalingSocket.send(JSON.stringify({ type: "recommend_recipe" }));
-            switchTab('chat');
-            addMessage("Recommend a recipe with these ingredients.", true);
+            addMessage("Recommend a recipe based on these ingredients.", true);
         };
 
         // Debug
